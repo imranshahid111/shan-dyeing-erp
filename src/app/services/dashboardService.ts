@@ -190,8 +190,11 @@ export interface DateWiseSalesEntry {
   challanNo: string;
   partyName: string;
   qualityName: string;
+  gazana?: number;
+  meters?: number;
   quantity: number;
   rate: number;
+  rateUnit?: string;
   amount: number;
 }
 
@@ -201,11 +204,15 @@ export interface DateWiseSalesReport {
   selectedQuality?: { id: number; name: string } | null;
   data: DateWiseSalesEntry[];
   totals: {
+    gazana?: number;
+    meters?: number;
     quantity: number;
     amount: number;
   };
   qualitySummary: {
     qualityName: string;
+    gazana?: number;
+    meters?: number;
     quantity: number;
     amount: number;
     billCount: number;

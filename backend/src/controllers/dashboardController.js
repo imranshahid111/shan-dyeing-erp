@@ -1173,28 +1173,37 @@ exports.getDateWiseSalesReport = async (req, res, next) => {
       const lot = o.gray_lot || o.GrayLot || {};
       const quality = lot.quality || lot.Quality || {};
       const custName = customer.name || lot.party_name || "N/A";
+      const gazana = parseFloat(Number(o.total_ready_gazana || 0).toFixed(2));
+      const meters = dbValueToMeters(o.total_ready_gazana);
       return {
         date: o.order_date,
         billNo: o.invoice_no || o.order_no,
         challanNo: o.order_no,
         partyName: custName,
         qualityName: quality.name || "N/A",
-        quantity: Number(o.total_ready_gazana || 0),
+        gazana,
+        meters,
+        quantity: gazana,
         rate: Number(o.rate || 0),
+        rateUnit: o.rate_unit || "meter",
         amount: Number(o.total_amount || 0),
       };
     });
 
     const totals = data.reduce(
       (acc, row) => {
+        acc.gazana += row.gazana;
+        acc.meters += row.meters;
         acc.quantity += row.quantity;
         acc.amount += row.amount;
         return acc;
       },
-      { quantity: 0, amount: 0 }
+      { gazana: 0, meters: 0, quantity: 0, amount: 0 }
     );
 
-    totals.quantity = parseFloat(totals.quantity.toFixed(2));
+    totals.gazana = parseFloat(totals.gazana.toFixed(2));
+    totals.meters = parseFloat(totals.meters.toFixed(2));
+    totals.quantity = totals.gazana;
     totals.amount = parseFloat(totals.amount.toFixed(2));
 
     const qualityMap = {};
@@ -1203,11 +1212,15 @@ exports.getDateWiseSalesReport = async (req, res, next) => {
       if (!qualityMap[key]) {
         qualityMap[key] = {
           qualityName: key,
+          gazana: 0,
+          meters: 0,
           quantity: 0,
           amount: 0,
           billCount: 0,
         };
       }
+      qualityMap[key].gazana += row.gazana;
+      qualityMap[key].meters += row.meters;
       qualityMap[key].quantity += row.quantity;
       qualityMap[key].amount += row.amount;
       qualityMap[key].billCount += 1;
@@ -1216,6 +1229,8 @@ exports.getDateWiseSalesReport = async (req, res, next) => {
     const qualitySummary = Object.values(qualityMap)
       .map((q) => ({
         ...q,
+        gazana: parseFloat(q.gazana.toFixed(2)),
+        meters: parseFloat(q.meters.toFixed(2)),
         quantity: parseFloat(q.quantity.toFixed(2)),
         amount: parseFloat(q.amount.toFixed(2)),
       }))

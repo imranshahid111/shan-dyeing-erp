@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
   },
 });
 
-const COL = {
+const COL_SINGLE = {
   date: '10%',
   bill: '10%',
   challan: '10%',
@@ -93,6 +93,18 @@ const COL = {
   amount: '16%',
 };
 
+const COL_BOTH = {
+  date: '9%',
+  bill: '9%',
+  challan: '9%',
+  party: '17%',
+  quality: '13%',
+  gazana: '11%',
+  meters: '11%',
+  rate: '8%',
+  amount: '13%',
+};
+
 const Cell = ({
   children,
   width,
@@ -100,7 +112,7 @@ const Cell = ({
   last = false,
   bold = false,
 }: {
-  children: string;
+  children?: React.ReactNode;
   width: string;
   variant?: 'center' | 'left' | 'right';
   last?: boolean;
@@ -110,7 +122,7 @@ const Cell = ({
     variant === 'left' ? styles.cellLeft : variant === 'right' ? styles.cellRight : styles.cell;
   return (
     <Text style={[last ? styles.cellLast : base, { width }, bold ? { fontWeight: 'bold' } : {}]}>
-      {children}
+      {children ?? ''}
     </Text>
   );
 };
@@ -118,12 +130,16 @@ const Cell = ({
 export const PDFDateWiseSales = ({
   report,
   org,
+  unit = 'both',
 }: {
   report: DateWiseSalesReport;
   org: Organization;
+  unit?: 'both' | 'meters' | 'gaz';
 }) => {
   const companyName = org?.name || 'SHAN DYEING';
   const printDate = getPrintDateTime();
+  const isBoth = unit === 'both';
+  const col = isBoth ? COL_BOTH : COL_SINGLE;
 
   return (
     <Document title="Date Wise Sales Report">
@@ -153,48 +169,96 @@ export const PDFDateWiseSales = ({
         </View>
 
         <View style={styles.table}>
-          <View style={[styles.tableRow, styles.tableHeader]} fixed>
-            <Cell width={COL.date} bold>Date</Cell>
-            <Cell width={COL.bill} bold>Bill No</Cell>
-            <Cell width={COL.challan} bold>Challan No</Cell>
-            <Cell width={COL.party} variant="left" bold>Party Name</Cell>
-            <Cell width={COL.quality} variant="left" bold>Quality</Cell>
-            <Cell width={COL.qty} variant="right" bold>Qty (Gaz)</Cell>
-            <Cell width={COL.rate} variant="right" bold>Rate</Cell>
-            <Cell width={COL.amount} variant="right" last bold>Amount</Cell>
-          </View>
-
-          {report.data.map((row, idx) => (
-            <View
-              key={`${row.billNo}-${row.challanNo}-${idx}`}
-              style={[styles.tableRow, idx % 2 === 1 ? styles.rowAlt : {}]}
-              wrap={false}
-            >
-              <Cell width={COL.date}>{formatReportDate(row.date)}</Cell>
-              <Cell width={COL.bill}>{String(row.billNo)}</Cell>
-              <Cell width={COL.challan}>{String(row.challanNo)}</Cell>
-              <Cell width={COL.party} variant="left">{row.partyName}</Cell>
-              <Cell width={COL.quality} variant="left">{row.qualityName}</Cell>
-              <Cell width={COL.qty} variant="right">{formatNumber(row.quantity, 2)}</Cell>
-              <Cell width={COL.rate} variant="right">{formatNumber(row.rate, 2)}</Cell>
-              <Cell width={COL.amount} variant="right" last>{formatCurrency(row.amount)}</Cell>
+          {isBoth ? (
+            <View style={[styles.tableRow, styles.tableHeader]} fixed>
+              <Cell width={COL_BOTH.date} bold>Date</Cell>
+              <Cell width={COL_BOTH.bill} bold>Bill No</Cell>
+              <Cell width={COL_BOTH.challan} bold>Challan No</Cell>
+              <Cell width={COL_BOTH.party} variant="left" bold>Party Name</Cell>
+              <Cell width={COL_BOTH.quality} variant="left" bold>Quality</Cell>
+              <Cell width={COL_BOTH.gazana} variant="right" bold>Gazana</Cell>
+              <Cell width={COL_BOTH.meters} variant="right" bold>Meters</Cell>
+              <Cell width={COL_BOTH.rate} variant="right" bold>Rate</Cell>
+              <Cell width={COL_BOTH.amount} variant="right" last bold>Amount</Cell>
             </View>
-          ))}
+          ) : (
+            <View style={[styles.tableRow, styles.tableHeader]} fixed>
+              <Cell width={COL_SINGLE.date} bold>Date</Cell>
+              <Cell width={COL_SINGLE.bill} bold>Bill No</Cell>
+              <Cell width={COL_SINGLE.challan} bold>Challan No</Cell>
+              <Cell width={COL_SINGLE.party} variant="left" bold>Party Name</Cell>
+              <Cell width={COL_SINGLE.quality} variant="left" bold>Quality</Cell>
+              <Cell width={COL_SINGLE.qty} variant="right" bold>
+                {unit === 'meters' ? 'Qty (Mtr)' : 'Qty (Gaz)'}
+              </Cell>
+              <Cell width={COL_SINGLE.rate} variant="right" bold>Rate</Cell>
+              <Cell width={COL_SINGLE.amount} variant="right" last bold>Amount</Cell>
+            </View>
+          )}
 
-          <View style={[styles.tableRow, styles.tableFooter]} wrap={false}>
-            <Cell width={COL.date} bold>TOTAL</Cell>
-            <Cell width={COL.bill} bold></Cell>
-            <Cell width={COL.challan} bold></Cell>
-            <Cell width={COL.party} bold></Cell>
-            <Cell width={COL.quality} bold></Cell>
-            <Cell width={COL.qty} variant="right" bold>
-              {formatNumber(report.totals.quantity, 2)}
-            </Cell>
-            <Cell width={COL.rate} bold></Cell>
-            <Cell width={COL.amount} variant="right" last bold>
-              {formatCurrency(report.totals.amount)}
-            </Cell>
-          </View>
+          {report.data.map((row, idx) => {
+            const rowGazana = row.gazana ?? row.quantity ?? 0;
+            const rowMeters = row.meters ?? (rowGazana * 0.9144);
+            const singleQty = unit === 'meters' ? rowMeters : rowGazana;
+
+            return (
+              <View
+                key={`${row.billNo}-${row.challanNo}-${idx}`}
+                style={[styles.tableRow, idx % 2 === 1 ? styles.rowAlt : {}]}
+                wrap={false}
+              >
+                <Cell width={col.date}>{formatReportDate(row.date)}</Cell>
+                <Cell width={col.bill}>{String(row.billNo)}</Cell>
+                <Cell width={col.challan}>{String(row.challanNo)}</Cell>
+                <Cell width={col.party} variant="left">{row.partyName}</Cell>
+                <Cell width={col.quality} variant="left">{row.qualityName}</Cell>
+                {isBoth ? (
+                  <>
+                    <Cell width={COL_BOTH.gazana} variant="right">{formatNumber(rowGazana, 2)}</Cell>
+                    <Cell width={COL_BOTH.meters} variant="right">{formatNumber(rowMeters, 2)}</Cell>
+                  </>
+                ) : (
+                  <Cell width={COL_SINGLE.qty} variant="right">{formatNumber(singleQty, 2)}</Cell>
+                )}
+                <Cell width={col.rate} variant="right">{formatNumber(row.rate, 2)}</Cell>
+                <Cell width={col.amount} variant="right" last>{formatCurrency(row.amount)}</Cell>
+              </View>
+            );
+          })}
+
+          {(() => {
+            const totGazana = report.totals.gazana ?? report.totals.quantity ?? 0;
+            const totMeters = report.totals.meters ?? (totGazana * 0.9144);
+            const singleTotQty = unit === 'meters' ? totMeters : totGazana;
+
+            return (
+              <View style={[styles.tableRow, styles.tableFooter]} wrap={false}>
+                <Cell width={col.date} bold>TOTAL</Cell>
+                <Cell width={col.bill} bold></Cell>
+                <Cell width={col.challan} bold></Cell>
+                <Cell width={col.party} bold></Cell>
+                <Cell width={col.quality} bold></Cell>
+                {isBoth ? (
+                  <>
+                    <Cell width={COL_BOTH.gazana} variant="right" bold>
+                      {formatNumber(totGazana, 2)}
+                    </Cell>
+                    <Cell width={COL_BOTH.meters} variant="right" bold>
+                      {formatNumber(totMeters, 2)}
+                    </Cell>
+                  </>
+                ) : (
+                  <Cell width={COL_SINGLE.qty} variant="right" bold>
+                    {formatNumber(singleTotQty, 2)}
+                  </Cell>
+                )}
+                <Cell width={col.rate} bold></Cell>
+                <Cell width={col.amount} variant="right" last bold>
+                  {formatCurrency(report.totals.amount)}
+                </Cell>
+              </View>
+            );
+          })()}
         </View>
 
         <Text

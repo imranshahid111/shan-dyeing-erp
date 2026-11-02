@@ -38,6 +38,7 @@ export default function DateWiseSalesReportView({
   const [internalCustomerId, setInternalCustomerId] = useState<number | ''>('');
   const [internalQualityId, setInternalQualityId] = useState<number | ''>('');
   const [viewMode, setViewMode] = useState<'list' | 'qualityWise'>('qualityWise');
+  const [unitView, setUnitView] = useState<'both' | 'meters' | 'gaz'>('both');
   const [report, setReport] = useState<DateWiseSalesReport | null>(null);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(false);
@@ -88,12 +89,18 @@ export default function DateWiseSalesReportView({
     });
     return Array.from(map.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([qualityName, rows]) => ({
-        qualityName,
-        rows,
-        quantity: rows.reduce((s, r) => s + r.quantity, 0),
-        amount: rows.reduce((s, r) => s + r.amount, 0),
-      }));
+      .map(([qualityName, rows]) => {
+        const gazana = rows.reduce((s, r) => s + (r.gazana ?? r.quantity ?? 0), 0);
+        const meters = rows.reduce((s, r) => s + (r.meters ?? ((r.gazana ?? r.quantity ?? 0) * 0.9144)), 0);
+        return {
+          qualityName,
+          rows,
+          gazana,
+          meters,
+          quantity: gazana,
+          amount: rows.reduce((s, r) => s + r.amount, 0),
+        };
+      });
   }, [report]);
 
   const selectedQualityName =
@@ -107,7 +114,7 @@ export default function DateWiseSalesReportView({
   const handlePrint = async () => {
     if (!report || !organization) return;
     try {
-      const blob = await pdf(<PDFDateWiseSales report={report} org={organization} />).toBlob();
+      const blob = await pdf(<PDFDateWiseSales report={report} org={organization} unit={unitView} />).toBlob();
       const url = URL.createObjectURL(blob);
       const w = window.open(url, '_blank', 'width=900,height=1100');
       if (!w) {
@@ -122,18 +129,63 @@ export default function DateWiseSalesReportView({
 
   const handleExcel = () => {
     if (!report) return;
-    const headers = ['Date', 'Bill No', 'Challan No', 'Party Name', 'Quality Name', 'Quantity (Gazana)', 'Rate', 'Amount'];
-    const rows = report.data.map((r) => [
-      formatReportDate(r.date),
-      r.billNo,
-      r.challanNo,
-      r.partyName,
-      r.qualityName,
-      r.quantity,
-      r.rate,
-      r.amount,
-    ]);
-    rows.push(['', '', '', '', 'TOTAL', report.totals.quantity, '', report.totals.amount]);
+    let headers: string[];
+    let rows: (string | number)[][];
+    const totalGazana = report.totals.gazana ?? report.totals.quantity ?? 0;
+    const totalMeters = report.totals.meters ?? (totalGazana * 0.9144);
+
+    if (unitView === 'both') {
+      headers = ['Date', 'Bill No', 'Challan No', 'Party Name', 'Quality Name', 'Gazana (Gaz)', 'Meters (Mtr)', 'Rate', 'Amount'];
+      rows = report.data.map((r) => {
+        const gaz = r.gazana ?? r.quantity ?? 0;
+        const mtr = r.meters ?? (gaz * 0.9144);
+        return [
+          formatReportDate(r.date),
+          r.billNo,
+          r.challanNo,
+          r.partyName,
+          r.qualityName,
+          parseFloat(gaz.toFixed(2)),
+          parseFloat(mtr.toFixed(2)),
+          r.rate,
+          r.amount,
+        ];
+      });
+      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalGazana.toFixed(2)), parseFloat(totalMeters.toFixed(2)), '', report.totals.amount]);
+    } else if (unitView === 'meters') {
+      headers = ['Date', 'Bill No', 'Challan No', 'Party Name', 'Quality Name', 'Quantity (Meters)', 'Rate', 'Amount'];
+      rows = report.data.map((r) => {
+        const gaz = r.gazana ?? r.quantity ?? 0;
+        const mtr = r.meters ?? (gaz * 0.9144);
+        return [
+          formatReportDate(r.date),
+          r.billNo,
+          r.challanNo,
+          r.partyName,
+          r.qualityName,
+          parseFloat(mtr.toFixed(2)),
+          r.rate,
+          r.amount,
+        ];
+      });
+      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalMeters.toFixed(2)), '', report.totals.amount]);
+    } else {
+      headers = ['Date', 'Bill No', 'Challan No', 'Party Name', 'Quality Name', 'Quantity (Gazana)', 'Rate', 'Amount'];
+      rows = report.data.map((r) => {
+        const gaz = r.gazana ?? r.quantity ?? 0;
+        return [
+          formatReportDate(r.date),
+          r.billNo,
+          r.challanNo,
+          r.partyName,
+          r.qualityName,
+          parseFloat(gaz.toFixed(2)),
+          r.rate,
+          r.amount,
+        ];
+      });
+      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalGazana.toFixed(2)), '', report.totals.amount]);
+    }
 
     const sheetRows: (string | number)[][] = [
       ['DATE WISE SALES REPORT'],
@@ -141,6 +193,7 @@ export default function DateWiseSalesReportView({
       ['To Date', toDate],
       ['Party', customers.find((c) => c.id === selectedCustomerId)?.name || 'All'],
       ['Quality', qualities.find((q) => q.id === selectedQualityId)?.name || 'All'],
+      ['Unit', unitView === 'both' ? 'Both (Gaz & Meters)' : unitView === 'meters' ? 'Meters Only' : 'Gazana Only'],
       [],
       headers,
       ...rows,
@@ -223,6 +276,35 @@ export default function DateWiseSalesReportView({
                 </button>
               </div>
             )}
+            <div className="flex rounded-lg border border-gray-200 overflow-hidden bg-white shadow-sm ml-2">
+              <button
+                type="button"
+                onClick={() => setUnitView('both')}
+                className={`px-3 py-1.5 text-xs font-bold transition-all ${
+                  unitView === 'both' ? 'bg-slate-800 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                Both (Gaz & Mtr)
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnitView('meters')}
+                className={`px-3 py-1.5 text-xs font-bold transition-all ${
+                  unitView === 'meters' ? 'bg-slate-800 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                Meters Only
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnitView('gaz')}
+                className={`px-3 py-1.5 text-xs font-bold transition-all ${
+                  unitView === 'gaz' ? 'bg-slate-800 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                Gazana Only
+              </button>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
           <button onClick={handlePrint} disabled={!report || !organization} className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-500/20 font-black text-sm disabled:opacity-50">
@@ -233,7 +315,7 @@ export default function DateWiseSalesReportView({
           </button>
           {organization && report && (
             <PDFDownloadLink
-              document={<PDFDateWiseSales report={report} org={organization} />}
+              document={<PDFDateWiseSales report={report} org={organization} unit={unitView} />}
               fileName={`Date-Wise-Sales_${fromDate}_${toDate}.pdf`}
               className="flex items-center gap-2 px-6 py-3 bg-rose-600 text-white rounded-xl hover:bg-rose-700 transition-colors shadow-lg shadow-rose-500/20 font-black text-sm no-underline"
             >
@@ -270,28 +352,50 @@ export default function DateWiseSalesReportView({
                     <tr className="bg-purple-50 text-left">
                       <th className="px-4 py-2 text-xs font-black uppercase text-purple-800">Quality Name</th>
                       <th className="px-4 py-2 text-xs font-black uppercase text-purple-800 text-right">Bills</th>
-                      <th className="px-4 py-2 text-xs font-black uppercase text-purple-800 text-right">Qty (Gazana)</th>
+                      {unitView === 'both' ? (
+                        <>
+                          <th className="px-4 py-2 text-xs font-black uppercase text-purple-800 text-right">Gazana (Gaz)</th>
+                          <th className="px-4 py-2 text-xs font-black uppercase text-purple-800 text-right">Meters (Mtr)</th>
+                        </>
+                      ) : (
+                        <th className="px-4 py-2 text-xs font-black uppercase text-purple-800 text-right">
+                          {unitView === 'meters' ? 'Qty (Meters)' : 'Qty (Gazana)'}
+                        </th>
+                      )}
                       <th className="px-4 py-2 text-xs font-black uppercase text-purple-800 text-right">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {report.qualitySummary!.map((q, idx) => (
-                      <tr
-                        key={q.qualityName}
-                        className={`cursor-pointer hover:bg-purple-50 ${idx % 2 === 1 ? 'bg-gray-50' : ''}`}
-                        onClick={() => {
-                          const match = qualities.find((item) => item.name === q.qualityName);
-                          if (!match) return;
-                          if (onQualityIdChange) onQualityIdChange(match.id);
-                          else setSelectedQualityId(match.id);
-                        }}
-                      >
-                        <td className="px-4 py-2 font-semibold text-purple-900">{q.qualityName}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{q.billCount}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{formatNumber(q.quantity, 2)}</td>
-                        <td className="px-4 py-2 text-right tabular-nums font-bold">{formatCurrency(q.amount)}</td>
-                      </tr>
-                    ))}
+                    {report.qualitySummary!.map((q, idx) => {
+                      const rowGazana = q.gazana ?? q.quantity ?? 0;
+                      const rowMeters = q.meters ?? (rowGazana * 0.9144);
+                      const singleQty = unitView === 'meters' ? rowMeters : rowGazana;
+
+                      return (
+                        <tr
+                          key={q.qualityName}
+                          className={`cursor-pointer hover:bg-purple-50 ${idx % 2 === 1 ? 'bg-gray-50' : ''}`}
+                          onClick={() => {
+                            const match = qualities.find((item) => item.name === q.qualityName);
+                            if (!match) return;
+                            if (onQualityIdChange) onQualityIdChange(match.id);
+                            else setSelectedQualityId(match.id);
+                          }}
+                        >
+                          <td className="px-4 py-2 font-semibold text-purple-900">{q.qualityName}</td>
+                          <td className="px-4 py-2 text-right tabular-nums">{q.billCount}</td>
+                          {unitView === 'both' ? (
+                            <>
+                              <td className="px-4 py-2 text-right tabular-nums">{formatNumber(rowGazana, 2)}</td>
+                              <td className="px-4 py-2 text-right tabular-nums">{formatNumber(rowMeters, 2)}</td>
+                            </>
+                          ) : (
+                            <td className="px-4 py-2 text-right tabular-nums">{formatNumber(singleQty, 2)}</td>
+                          )}
+                          <td className="px-4 py-2 text-right tabular-nums font-bold">{formatCurrency(q.amount)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -323,7 +427,16 @@ export default function DateWiseSalesReportView({
                     <th className="border border-gray-400 px-3 py-2 text-left text-sm font-black uppercase text-black">Challan No</th>
                     <th className="border border-gray-400 px-3 py-2 text-left text-sm font-black uppercase text-black">Party Name</th>
                     <th className="border border-gray-400 px-3 py-2 text-left text-sm font-black uppercase text-black">Quality</th>
-                    <th className="border border-gray-400 px-3 py-2 text-right text-sm font-black uppercase text-black">Qty (Gazana)</th>
+                    {unitView === 'both' ? (
+                      <>
+                        <th className="border border-gray-400 px-3 py-2 text-right text-sm font-black uppercase text-black">Gazana (Gaz)</th>
+                        <th className="border border-gray-400 px-3 py-2 text-right text-sm font-black uppercase text-black">Meters (Mtr)</th>
+                      </>
+                    ) : (
+                      <th className="border border-gray-400 px-3 py-2 text-right text-sm font-black uppercase text-black">
+                        {unitView === 'meters' ? 'Qty (Meters)' : 'Qty (Gazana)'}
+                      </th>
+                    )}
                     <th className="border border-gray-400 px-3 py-2 text-right text-sm font-black uppercase text-black">Rate</th>
                     <th className="border border-gray-400 px-3 py-2 text-right text-sm font-black uppercase text-black">Amount</th>
                   </tr>
@@ -332,50 +445,100 @@ export default function DateWiseSalesReportView({
                   {(viewMode === 'qualityWise' && !selectedQualityId
                     ? qualityGroups.flatMap((group) => [
                         <tr key={`hdr-${group.qualityName}`} className="bg-purple-100">
-                          <td colSpan={8} className="border border-purple-300 px-3 py-2 font-black text-black text-sm uppercase tracking-wide">
+                          <td colSpan={unitView === 'both' ? 9 : 8} className="border border-purple-300 px-3 py-2 font-black text-black text-sm uppercase tracking-wide">
                             Quality: {group.qualityName}
                           </td>
                         </tr>,
-                        ...group.rows.map((row, idx) => (
-                          <tr key={`${group.qualityName}-${row.billNo}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
+                        ...group.rows.map((row, idx) => {
+                          const rowGazana = row.gazana ?? row.quantity ?? 0;
+                          const rowMeters = row.meters ?? (rowGazana * 0.9144);
+                          const singleQty = unitView === 'meters' ? rowMeters : rowGazana;
+
+                          return (
+                            <tr key={`${group.qualityName}-${row.billNo}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
+                              <td className="border border-gray-300 px-3 py-2 whitespace-nowrap font-semibold text-black">{formatReportDate(row.date)}</td>
+                              <td className="border border-gray-300 px-3 py-2 font-mono font-bold text-black">{row.billNo}</td>
+                              <td className="border border-gray-300 px-3 py-2 font-mono font-semibold text-black">{row.challanNo}</td>
+                              <td className="border border-gray-300 px-3 py-2 font-bold text-black">{row.partyName}</td>
+                              <td className="border border-gray-300 px-3 py-2 text-black font-black">{row.qualityName}</td>
+                              {unitView === 'both' ? (
+                                <>
+                                  <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(rowGazana, 2)}</td>
+                                  <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(rowMeters, 2)}</td>
+                                </>
+                              ) : (
+                                <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(singleQty, 2)}</td>
+                              )}
+                              <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-semibold text-black">{formatNumber(row.rate, 2)}</td>
+                              <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-black text-black">{formatCurrency(row.amount)}</td>
+                            </tr>
+                          );
+                        }),
+                        <tr key={`sub-${group.qualityName}`} className="bg-purple-50 font-bold text-black">
+                          <td colSpan={5} className="border border-purple-200 px-3 py-2 text-right text-sm uppercase text-black font-black">
+                            Subtotal — {group.qualityName}
+                          </td>
+                          {unitView === 'both' ? (
+                            <>
+                              <td className="border border-purple-200 px-3 py-2 text-right tabular-nums text-black font-black">{formatNumber(group.gazana, 2)}</td>
+                              <td className="border border-purple-200 px-3 py-2 text-right tabular-nums text-black font-black">{formatNumber(group.meters, 2)}</td>
+                            </>
+                          ) : (
+                            <td className="border border-purple-200 px-3 py-2 text-right tabular-nums text-black font-black">
+                              {formatNumber(unitView === 'meters' ? group.meters : group.gazana, 2)}
+                            </td>
+                          )}
+                          <td className="border border-purple-200 px-3 py-2"></td>
+                          <td className="border border-purple-200 px-3 py-2 text-right tabular-nums text-black font-black">{formatCurrency(group.amount)}</td>
+                        </tr>,
+                      ])
+                    : report.data.map((row, idx) => {
+                        const rowGazana = row.gazana ?? row.quantity ?? 0;
+                        const rowMeters = row.meters ?? (rowGazana * 0.9144);
+                        const singleQty = unitView === 'meters' ? rowMeters : rowGazana;
+
+                        return (
+                          <tr key={`${row.billNo}-${row.challanNo}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
                             <td className="border border-gray-300 px-3 py-2 whitespace-nowrap font-semibold text-black">{formatReportDate(row.date)}</td>
                             <td className="border border-gray-300 px-3 py-2 font-mono font-bold text-black">{row.billNo}</td>
                             <td className="border border-gray-300 px-3 py-2 font-mono font-semibold text-black">{row.challanNo}</td>
                             <td className="border border-gray-300 px-3 py-2 font-bold text-black">{row.partyName}</td>
                             <td className="border border-gray-300 px-3 py-2 text-black font-black">{row.qualityName}</td>
-                            <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(row.quantity, 2)}</td>
+                            {unitView === 'both' ? (
+                              <>
+                                <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(rowGazana, 2)}</td>
+                                <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(rowMeters, 2)}</td>
+                              </>
+                            ) : (
+                              <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(singleQty, 2)}</td>
+                            )}
                             <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-semibold text-black">{formatNumber(row.rate, 2)}</td>
                             <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-black text-black">{formatCurrency(row.amount)}</td>
                           </tr>
-                        )),
-                        <tr key={`sub-${group.qualityName}`} className="bg-purple-50 font-bold text-black">
-                          <td colSpan={5} className="border border-purple-200 px-3 py-2 text-right text-sm uppercase text-black font-black">
-                            Subtotal — {group.qualityName}
-                          </td>
-                          <td className="border border-purple-200 px-3 py-2 text-right tabular-nums text-black font-black">{formatNumber(group.quantity, 2)}</td>
-                          <td className="border border-purple-200 px-3 py-2"></td>
-                          <td className="border border-purple-200 px-3 py-2 text-right tabular-nums text-black font-black">{formatCurrency(group.amount)}</td>
-                        </tr>,
-                      ])
-                    : report.data.map((row, idx) => (
-                        <tr key={`${row.billNo}-${row.challanNo}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
-                          <td className="border border-gray-300 px-3 py-2 whitespace-nowrap font-semibold text-black">{formatReportDate(row.date)}</td>
-                          <td className="border border-gray-300 px-3 py-2 font-mono font-bold text-black">{row.billNo}</td>
-                          <td className="border border-gray-300 px-3 py-2 font-mono font-semibold text-black">{row.challanNo}</td>
-                          <td className="border border-gray-300 px-3 py-2 font-bold text-black">{row.partyName}</td>
-                          <td className="border border-gray-300 px-3 py-2 text-black font-black">{row.qualityName}</td>
-                          <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">{formatNumber(row.quantity, 2)}</td>
-                          <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-semibold text-black">{formatNumber(row.rate, 2)}</td>
-                          <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-black text-black">{formatCurrency(row.amount)}</td>
-                        </tr>
-                      ))
+                        );
+                      })
                   )}
-                  <tr className="bg-slate-300 font-black text-black">
-                    <td colSpan={5} className="border border-gray-400 px-3 py-2.5 text-right uppercase text-sm tracking-wider text-black">Grand Total</td>
-                    <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatNumber(report.totals.quantity, 2)}</td>
-                    <td className="border border-gray-400 px-3 py-2.5"></td>
-                    <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatCurrency(report.totals.amount)}</td>
-                  </tr>
+                  {(() => {
+                    const totGazana = report.totals.gazana ?? report.totals.quantity ?? 0;
+                    const totMeters = report.totals.meters ?? (totGazana * 0.9144);
+                    const singleTot = unitView === 'meters' ? totMeters : totGazana;
+
+                    return (
+                      <tr className="bg-slate-300 font-black text-black">
+                        <td colSpan={5} className="border border-gray-400 px-3 py-2.5 text-right uppercase text-sm tracking-wider text-black">Grand Total</td>
+                        {unitView === 'both' ? (
+                          <>
+                            <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatNumber(totGazana, 2)}</td>
+                            <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatNumber(totMeters, 2)}</td>
+                          </>
+                        ) : (
+                          <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatNumber(singleTot, 2)}</td>
+                        )}
+                        <td className="border border-gray-400 px-3 py-2.5"></td>
+                        <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatCurrency(report.totals.amount)}</td>
+                      </tr>
+                    );
+                  })()}
                 </tbody>
               </table>
             </div>
