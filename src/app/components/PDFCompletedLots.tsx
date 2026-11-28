@@ -61,6 +61,7 @@ const styles = StyleSheet.create({
     minHeight: 16,
   },
   tableHeader: { backgroundColor: GRAY_HEADER, fontWeight: 'bold' },
+  tableFooter: { backgroundColor: GRAY_HEADER, fontWeight: 'bold' },
   cell: {
     padding: 2.5,
     fontSize: 8,
@@ -195,6 +196,33 @@ export const PDFCompletedLots = ({
   const printDate = getPrintDateTime();
   const col = reportType === 'incomplete' ? COL_INCOMPLETE : COL;
 
+  const totals = report.lots.reduce(
+    (acc, lot) => {
+      acc.than += Number(lot.than || 0);
+      acc.metersIn += Number(lot.metersIn || 0);
+      acc.metersOut += Number(lot.metersOut || 0);
+      acc.totalMeters += Number(lot.totalMeters || 0);
+      acc.doQty += Number(lot.doQty || 0);
+      acc.kWapsi += Number(lot.kWapsi || 0);
+      acc.balance += Number(lot.balance || 0);
+      acc.diff += Number(lot.metersIn || 0) - Number(lot.metersOut || 0);
+      return acc;
+    },
+    {
+      than: 0,
+      metersIn: 0,
+      metersOut: 0,
+      totalMeters: 0,
+      doQty: 0,
+      kWapsi: 0,
+      balance: 0,
+      diff: 0,
+    }
+  );
+  const overallPct = totals.metersIn > 0
+    ? parseFloat((((totals.metersOut - totals.metersIn) / totals.metersIn) * 100).toFixed(2))
+    : 0;
+
   return (
     <Document title={`${reportType === 'incomplete' ? 'Incomplete' : 'Completed'} Lots - ${report.party.name}`}>
       <Page size="A4" orientation="landscape" style={styles.page}>
@@ -266,6 +294,26 @@ export const PDFCompletedLots = ({
               </Cell>
             </View>
           ))}
+
+          <View style={[styles.tableRow, styles.tableFooter]} wrap={false}>
+            <Cell width={col.year} bold>TOTAL</Cell>
+            {reportType === 'incomplete' && <Cell width={COL_INCOMPLETE.party} bold></Cell>}
+            <Cell width={col.lot} bold></Cell>
+            <Cell width={col.bilty} bold></Cell>
+            <Cell width={col.date} bold></Cell>
+            <Cell width={col.quality} bold></Cell>
+            <Cell width={col.than} bold>{String(totals.than)}</Cell>
+            <Cell width={col.in} variant="right" bold>{formatMeters(totals.metersIn)}</Cell>
+            <Cell width={col.out} variant="right" bold>{formatMeters(totals.metersOut)}</Cell>
+            <Cell width={col.total} variant="right" bold>{formatMeters(totals.totalMeters)}</Cell>
+            <Cell width={col.do} variant="right" bold>{formatMeters(totals.doQty)}</Cell>
+            <Cell width={col.kwapsi} variant="right" bold>{formatMeters(totals.kWapsi)}</Cell>
+            <Cell width={col.balance} variant="right" bold>{formatMeters(totals.balance)}</Cell>
+            <Cell width={col.diff} variant="right" bold>{formatMeters(totals.diff)}</Cell>
+            <Cell width={col.pct} variant="right" last bold color={pctColor(overallPct)}>
+              {overallPct > 0 ? `+${overallPct}` : String(overallPct)}%
+            </Cell>
+          </View>
         </View>
 
         <View style={styles.summaryBar} wrap={false}>

@@ -73,11 +73,14 @@ export function exportCompletedLotsExcel(report: CompletedLotsReport, fileName: 
   grandTotal['Meters In'] = report.summary.totalMetersIn;
   grandTotal['Meters Out'] = report.summary.totalMetersOut;
   grandTotal['Ready Meters'] = report.summary.totalMeters;
-  grandTotal['D.O'] = '';
-  grandTotal['K-Wapsi'] = '';
-  grandTotal.Balance = '';
+  grandTotal['D.O'] = report.lots.reduce((s, l) => s + (Number(l.doQty) || 0), 0);
+  grandTotal['K-Wapsi'] = report.lots.reduce((s, l) => s + (Number(l.kWapsi) || 0), 0);
+  grandTotal.Balance = report.lots.reduce((s, l) => s + (Number(l.balance) || 0), 0);
   grandTotal['In - Out'] = report.summary.totalMetersIn - report.summary.totalMetersOut;
-  grandTotal.Percentage = '';
+  const grandPct = report.summary.totalMetersIn > 0
+    ? parseFloat((((report.summary.totalMetersOut - report.summary.totalMetersIn) / report.summary.totalMetersIn) * 100).toFixed(2))
+    : 0;
+  grandTotal.Percentage = `${grandPct > 0 ? '+' : ''}${grandPct}%`;
   grandTotal.Remarks = `Total Lots: ${report.summary.totalLots}`;
   
   rows.push(grandTotal);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Download, Loader2, Printer, Search } from 'lucide-react';
 import { PDFDownloadLink, pdf } from '@react-pdf/renderer';
 import * as XLSX from 'xlsx';
@@ -114,6 +114,39 @@ export default function CompletedLotsReportView({ fromDate, toDate, reportType =
     };
     fetchReport();
   }, [fromDate, toDate, selectedCustomerId, selectedQualityId, lotNoFilter, search, sortBy, sortOrder, reportType]);
+
+  const totals = useMemo(() => {
+    if (!report?.lots?.length) return null;
+    return report.lots.reduce(
+      (acc, lot) => {
+        acc.than += Number(lot.than || 0);
+        acc.metersIn += Number(lot.metersIn || 0);
+        acc.metersOut += Number(lot.metersOut || 0);
+        acc.readyMeters += Number(lot.totalMeters || 0);
+        acc.doQty += Number(lot.doQty || 0);
+        acc.kWapsi += Number(lot.kWapsi || 0);
+        acc.balance += Number(lot.balance || 0);
+        acc.diff += Number(lot.metersIn || 0) - Number(lot.metersOut || 0);
+        return acc;
+      },
+      {
+        than: 0,
+        metersIn: 0,
+        metersOut: 0,
+        readyMeters: 0,
+        doQty: 0,
+        kWapsi: 0,
+        balance: 0,
+        diff: 0,
+      }
+    );
+  }, [report?.lots]);
+
+  const overallPercentage = useMemo(() => {
+    if (!totals || totals.metersIn <= 0) return 0;
+    const calc = ((totals.metersOut - totals.metersIn) / totals.metersIn) * 100;
+    return parseFloat(calc.toFixed(2));
+  }, [totals]);
 
   const handlePdfPrint = async () => {
     if (!report || !organization) return;
@@ -349,6 +382,48 @@ export default function CompletedLotsReportView({ fromDate, toDate, reportType =
                     </tr>
                     ))}
                   </tbody>
+                  {totals && (
+                    <tfoot>
+                      <tr className="bg-gray-300 font-black text-black">
+                        <td
+                          colSpan={reportType === 'incomplete' ? 6 : 5}
+                          className="border border-black p-1.5 text-right font-black uppercase text-xs md:text-sm tracking-wide"
+                        >
+                          TOTAL ({report.lots.length} LOTS)
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black">
+                          {totals.than}
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black">
+                          {formatMeters(totals.metersIn)}
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black">
+                          {formatMeters(totals.metersOut)}
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black">
+                          {formatMeters(totals.readyMeters)}
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black">
+                          {formatMeters(totals.doQty)}
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black">
+                          {formatMeters(totals.kWapsi)}
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black">
+                          {formatMeters(totals.balance)}
+                        </td>
+                        <td className="border border-black p-1.5 text-right font-black font-mono">
+                          {formatMeters(totals.diff)}
+                        </td>
+                        <td
+                          className="border border-black p-1.5 text-right font-black"
+                          style={{ color: getPercentageColor(overallPercentage) }}
+                        >
+                          {overallPercentage > 0 ? '+' : ''}{overallPercentage}%
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
 
