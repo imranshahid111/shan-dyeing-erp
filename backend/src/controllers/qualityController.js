@@ -1,4 +1,4 @@
-const { Quality } = require("../models");
+const { Quality, GrayLot } = require("../models");
 
 exports.getQualities = async (req, res, next) => {
   try {
@@ -41,6 +41,13 @@ exports.deleteQuality = async (req, res, next) => {
   try {
     const quality = await Quality.findByPk(req.params.id);
     if (!quality) return res.status(404).json({ message: "Quality not found" });
+
+    const linkedLots = await GrayLot.count({ where: { quality_id: req.params.id } });
+    if (linkedLots > 0) {
+      return res.status(400).json({
+        message: `Cannot delete "${quality.name}" because it is used in ${linkedLots} gray lot(s).`,
+      });
+    }
 
     await quality.destroy();
     return res.json({ success: true, message: "Quality deleted" });

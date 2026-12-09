@@ -77,9 +77,10 @@ export default function Qualities() {
     if (!await confirmDialog('Are you sure you want to delete this quality?')) return;
     try {
       await qualityService.deleteQuality(id);
+      toast.success('Quality deleted');
       fetchQualities();
-    } catch (error) {
-      toast.error('Failed to delete quality');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Failed to delete quality');
     }
   };
 
