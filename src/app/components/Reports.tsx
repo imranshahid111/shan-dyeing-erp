@@ -8,6 +8,7 @@ import SubLedgerReportView from './SubLedgerReport';
 import CompletedLotsReportView from './CompletedLotsReport';
 import PartyWiseLotDeliveryReport from './PartyWiseLotDeliveryReport';
 import DateWiseSalesReportView from './DateWiseSalesReport';
+import KinarCutPackingReportView from './KinarCutPackingReport';
 import { REPORT_CATEGORIES, SELF_CONTAINED_TABS, ReportTabId, getReportMeta } from '../config/reportsConfig';
 import * as XLSX from 'xlsx';
 import React from 'react';
@@ -481,6 +482,12 @@ export default function Reports() {
                 onCustomerIdChange={setSalesCustomerId}
                 onQualityIdChange={setSalesQualityId}
               />
+            )}
+            {activeTab === 'kinarcut' && (
+              <KinarCutPackingReportView fromDate={fromDate} toDate={toDate} reportType="kinar_cut" />
+            )}
+            {activeTab === 'packing' && (
+              <KinarCutPackingReportView fromDate={fromDate} toDate={toDate} reportType="packing" />
             )}
         {activeTab === 'ledger' && (
           <>

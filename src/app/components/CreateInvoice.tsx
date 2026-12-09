@@ -205,6 +205,17 @@ export default function CreateInvoice() {
                 <>
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <span className="font-bold text-gray-800 text-base">{selectedDO.order_no}</span>
+                    {selectedDO.gray_lot?.process_type && (
+                      <span
+                        className={`text-xs px-2.5 py-0.5 rounded-md font-bold uppercase ${
+                          selectedDO.gray_lot.process_type.toLowerCase() === 'redyeing'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-blue-100 text-blue-800'
+                        }`}
+                      >
+                        {selectedDO.gray_lot.process_type}
+                      </span>
+                    )}
                     {selectedQualityName !== '—' && (
                       <span className="text-xs px-2.5 py-0.5 bg-purple-100 text-purple-700 rounded-md font-bold">
                         {selectedQualityName}
@@ -281,7 +292,20 @@ export default function CreateInvoice() {
                       >
                         <div className="flex-1 min-w-0 pr-4">
                           <div className="flex items-center justify-between gap-3">
-                            <span className="font-bold text-gray-800 text-sm shrink-0">{doItem.order_no}</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-bold text-gray-800 text-sm">{doItem.order_no}</span>
+                              {doItem.gray_lot?.process_type && (
+                                <span
+                                  className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
+                                    doItem.gray_lot.process_type.toLowerCase() === 'redyeing'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-blue-100 text-blue-800'
+                                  }`}
+                                >
+                                  {doItem.gray_lot.process_type}
+                                </span>
+                              )}
+                            </div>
                             {itemQuality && (
                               <span className="text-xs px-2.5 py-0.5 bg-purple-100 text-purple-700 rounded-md font-bold shrink-0 max-w-[65%] truncate text-right" title={itemQuality}>
                                 {itemQuality}
@@ -302,9 +326,22 @@ export default function CreateInvoice() {
 
         {selectedDO && (
           <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {/* Lot No */}
+            {/* Lot No & Process */}
             <div className="bg-gray-50 rounded-xl p-3.5 col-span-1 sm:col-span-1 lg:col-span-1 flex flex-col justify-center">
-              <p className="text-xs text-gray-500 mb-1 font-bold">Lot No</p>
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <p className="text-xs text-gray-500 font-bold">Lot No</p>
+                {selectedDO.gray_lot?.process_type && (
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
+                      selectedDO.gray_lot.process_type.toLowerCase() === 'redyeing'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-blue-100 text-blue-800'
+                    }`}
+                  >
+                    {selectedDO.gray_lot.process_type}
+                  </span>
+                )}
+              </div>
               <p className="font-mono font-bold text-gray-800">{selectedDO.gray_lot?.lot_no || '—'}</p>
             </div>
 

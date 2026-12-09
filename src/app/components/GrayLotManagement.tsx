@@ -9,6 +9,7 @@ export default function GrayLotManagement() {
   const navigate = useNavigate();
   const [lots, setLots] = useState<GrayLotItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [processFilter, setProcessFilter] = useState<'' | 'Dyeing' | 'Redyeing'>('');
   const [loading, setLoading] = useState(true);
   const [canDelete, setCanDelete] = useState(true);
   const [canEdit, setCanEdit] = useState(true);
@@ -19,16 +20,16 @@ export default function GrayLotManagement() {
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
-  // Reset page to 1 when search changes
+  // Reset page to 1 when search or process filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm]);
+  }, [searchTerm, processFilter]);
 
   useEffect(() => {
     const fetchLots = async () => {
       try {
         setLoading(true);
-        const response = await grayLotService.getGrayLots(searchTerm, currentPage, pageSize);
+        const response = await grayLotService.getGrayLots(searchTerm, currentPage, pageSize, processFilter);
         setLots(response.data);
         setTotalItems(response.total);
         setTotalPages(Math.ceil(response.total / pageSize) || 1);
@@ -56,7 +57,7 @@ export default function GrayLotManagement() {
     } catch (e) {
       console.error(e);
     }
-  }, [searchTerm, currentPage]);
+  }, [searchTerm, currentPage, processFilter]);
 
   const handleDelete = async (id: number) => {
     if (!await confirmDialog('Are you sure you want to delete this Gray Lot?')) return;
@@ -88,17 +89,40 @@ export default function GrayLotManagement() {
       {/* Card */}
       <div className="card">
         {/* Toolbar */}
-        <div className="card-header">
-          <div className="search-bar" style={{ maxWidth: '22rem' }}>
-            <Search className="search-bar-icon" size={16} />
-            <input
-              type="text"
-              placeholder="Search by lot no or party name..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-            />
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, flexWrap: 'wrap' }}>
+            <div className="search-bar" style={{ maxWidth: '22rem' }}>
+              <Search className="search-bar-icon" size={16} />
+              <input
+                type="text"
+                placeholder="Search by lot no or party name..."
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: '0.35rem', background: '#f1f5f9', padding: '0.25rem', borderRadius: '0.6rem' }}>
+              {(['', 'Dyeing', 'Redyeing'] as const).map((type) => (
+                <button
+                  key={type || 'all'}
+                  type="button"
+                  onClick={() => setProcessFilter(type)}
+                  style={{
+                    padding: '0.35rem 0.75rem',
+                    borderRadius: '0.45rem',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: processFilter === type ? '#1e293b' : 'transparent',
+                    color: processFilter === type ? '#ffffff' : '#475569',
+                  }}
+                >
+                  {type || 'All'}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="badge badge-gray">{lots.length} Records</span>
+          <span className="badge badge-gray">{totalItems} Records</span>
         </div>
 
         {/* Table */}

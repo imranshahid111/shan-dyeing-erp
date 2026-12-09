@@ -16,6 +16,7 @@ export interface DeliveryOrderItem {
   };
   gray_lot?: {
     lot_no: string;
+    process_type?: string;
   };
   total_gray_gazana: string | number;
   total_ready_gazana: string | number;

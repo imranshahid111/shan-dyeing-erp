@@ -48,9 +48,9 @@ export interface DeliveryLotOption {
 }
 
 export const grayLotService = {
-  getGrayLots: (search: string, page = 1, pageSize = 20) => {
+  getGrayLots: (search: string, page = 1, pageSize = 20, processType = '') => {
     return apiClient.get<unknown, GrayLotsResponse>('/gray-lots', {
-      params: { search, page, pageSize },
+      params: { search, page, pageSize, ...(processType ? { processType } : {}) },
     });
   },
   getGrayLot: (id: number | string) => {

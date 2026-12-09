@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { Download, Loader2, Printer, Layers } from 'lucide-react';
-import { PDFDownloadLink, pdf } from '@react-pdf/renderer';
+import { pdf } from '@react-pdf/renderer';
 import * as XLSX from 'xlsx';
 import { dashboardService, DateWiseSalesReport } from '../services/dashboardService';
 import { organizationService, Organization } from '../services/organizationService';
@@ -39,6 +39,10 @@ export default function DateWiseSalesReportView({
   const [internalQualityId, setInternalQualityId] = useState<number | ''>('');
   const [viewMode, setViewMode] = useState<'list' | 'qualityWise'>('qualityWise');
   const [unitView, setUnitView] = useState<'both' | 'meters' | 'gaz'>('both');
+  const [activeProcessBtn, setActiveProcessBtn] = useState<'' | 'Dyeing' | 'Redyeing'>('Dyeing');
+  const [processType, setProcessType] = useState<'' | 'Dyeing' | 'Redyeing'>('Dyeing');
+  const [isPending, startTransition] = useTransition();
+  const [pdfGenerating, setPdfGenerating] = useState(false);
   const [report, setReport] = useState<DateWiseSalesReport | null>(null);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(false);
@@ -79,10 +83,78 @@ export default function DateWiseSalesReportView({
     fetchReport();
   }, [fromDate, toDate, selectedCustomerId, selectedQualityId]);
 
+  const filteredReport = useMemo<DateWiseSalesReport | null>(() => {
+    if (!report) return null;
+    if (!processType) return report;
+
+    const target = processType.toLowerCase();
+    const filteredData = report.data.filter(
+      (row) => String(row.processType || 'Dyeing').toLowerCase() === target
+    );
+
+    const totals = filteredData.reduce(
+      (acc, row) => {
+        const gaz = row.gazana ?? row.quantity ?? 0;
+        const mtr = row.meters ?? gaz * 0.9144;
+        acc.gazana += gaz;
+        acc.meters += mtr;
+        acc.quantity += gaz;
+        acc.amount += row.amount;
+        return acc;
+      },
+      { gazana: 0, meters: 0, quantity: 0, amount: 0 }
+    );
+    totals.gazana = parseFloat(totals.gazana.toFixed(2));
+    totals.meters = parseFloat(totals.meters.toFixed(2));
+    totals.quantity = totals.gazana;
+    totals.amount = parseFloat(totals.amount.toFixed(2));
+
+    const qMap = new Map<
+      string,
+      { qualityName: string; gazana: number; meters: number; quantity: number; amount: number; billCount: number }
+    >();
+    filteredData.forEach((row) => {
+      const key = row.qualityName || 'Unknown';
+      const existing = qMap.get(key) || {
+        qualityName: key,
+        gazana: 0,
+        meters: 0,
+        quantity: 0,
+        amount: 0,
+        billCount: 0,
+      };
+      const gaz = row.gazana ?? row.quantity ?? 0;
+      const mtr = row.meters ?? gaz * 0.9144;
+      existing.gazana += gaz;
+      existing.meters += mtr;
+      existing.quantity += gaz;
+      existing.amount += row.amount;
+      existing.billCount += 1;
+      qMap.set(key, existing);
+    });
+
+    const qualitySummary = Array.from(qMap.values())
+      .map((q) => ({
+        ...q,
+        gazana: parseFloat(q.gazana.toFixed(2)),
+        meters: parseFloat(q.meters.toFixed(2)),
+        quantity: parseFloat(q.quantity.toFixed(2)),
+        amount: parseFloat(q.amount.toFixed(2)),
+      }))
+      .sort((a, b) => a.qualityName.localeCompare(b.qualityName));
+
+    return {
+      ...report,
+      data: filteredData,
+      totals,
+      qualitySummary,
+    };
+  }, [report, processType]);
+
   const qualityGroups = useMemo(() => {
-    if (!report?.data.length) return [];
-    const map = new Map<string, typeof report.data>();
-    report.data.forEach((row) => {
+    if (!filteredReport?.data.length) return [];
+    const map = new Map<string, typeof filteredReport.data>();
+    filteredReport.data.forEach((row) => {
       const key = row.qualityName || 'Unknown';
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(row);
@@ -101,7 +173,7 @@ export default function DateWiseSalesReportView({
           amount: rows.reduce((s, r) => s + r.amount, 0),
         };
       });
-  }, [report]);
+  }, [filteredReport]);
 
   const selectedQualityName =
     report?.selectedQuality?.name ||
@@ -111,10 +183,17 @@ export default function DateWiseSalesReportView({
   const selectedPartyName =
     customers.find((c) => c.id === selectedCustomerId)?.name || 'All Parties';
 
+  const handleProcessChange = (type: '' | 'Dyeing' | 'Redyeing') => {
+    setActiveProcessBtn(type);
+    startTransition(() => {
+      setProcessType(type);
+    });
+  };
+
   const handlePrint = async () => {
-    if (!report || !organization) return;
+    if (!filteredReport || !organization) return;
     try {
-      const blob = await pdf(<PDFDateWiseSales report={report} org={organization} unit={unitView} />).toBlob();
+      const blob = await pdf(<PDFDateWiseSales report={filteredReport} org={organization} unit={unitView} />).toBlob();
       const url = URL.createObjectURL(blob);
       const w = window.open(url, '_blank', 'width=900,height=1100');
       if (!w) {
@@ -127,16 +206,36 @@ export default function DateWiseSalesReportView({
     }
   };
 
+  const handleDownloadPdf = async () => {
+    if (!filteredReport || !organization) return;
+    try {
+      setPdfGenerating(true);
+      const blob = await pdf(<PDFDateWiseSales report={filteredReport} org={organization} unit={unitView} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Date-Wise-Sales_${fromDate}_${toDate}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Failed to generate PDF');
+    } finally {
+      setPdfGenerating(false);
+    }
+  };
+
   const handleExcel = () => {
-    if (!report) return;
+    if (!filteredReport) return;
     let headers: string[];
     let rows: (string | number)[][];
-    const totalGazana = report.totals.gazana ?? report.totals.quantity ?? 0;
-    const totalMeters = report.totals.meters ?? (totalGazana * 0.9144);
+    const totalGazana = filteredReport.totals.gazana ?? filteredReport.totals.quantity ?? 0;
+    const totalMeters = filteredReport.totals.meters ?? (totalGazana * 0.9144);
 
     if (unitView === 'both') {
       headers = ['Date', 'Bill No', 'Challan No', 'Party Name', 'Quality Name', 'Gazana (Gaz)', 'Meters (Mtr)', 'Rate', 'Amount'];
-      rows = report.data.map((r) => {
+      rows = filteredReport.data.map((r) => {
         const gaz = r.gazana ?? r.quantity ?? 0;
         const mtr = r.meters ?? (gaz * 0.9144);
         return [
@@ -151,10 +250,10 @@ export default function DateWiseSalesReportView({
           r.amount,
         ];
       });
-      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalGazana.toFixed(2)), parseFloat(totalMeters.toFixed(2)), '', report.totals.amount]);
+      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalGazana.toFixed(2)), parseFloat(totalMeters.toFixed(2)), '', filteredReport.totals.amount]);
     } else if (unitView === 'meters') {
       headers = ['Date', 'Bill No', 'Challan No', 'Party Name', 'Quality Name', 'Quantity (Meters)', 'Rate', 'Amount'];
-      rows = report.data.map((r) => {
+      rows = filteredReport.data.map((r) => {
         const gaz = r.gazana ?? r.quantity ?? 0;
         const mtr = r.meters ?? (gaz * 0.9144);
         return [
@@ -168,10 +267,10 @@ export default function DateWiseSalesReportView({
           r.amount,
         ];
       });
-      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalMeters.toFixed(2)), '', report.totals.amount]);
+      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalMeters.toFixed(2)), '', filteredReport.totals.amount]);
     } else {
       headers = ['Date', 'Bill No', 'Challan No', 'Party Name', 'Quality Name', 'Quantity (Gazana)', 'Rate', 'Amount'];
-      rows = report.data.map((r) => {
+      rows = filteredReport.data.map((r) => {
         const gaz = r.gazana ?? r.quantity ?? 0;
         return [
           formatReportDate(r.date),
@@ -184,7 +283,7 @@ export default function DateWiseSalesReportView({
           r.amount,
         ];
       });
-      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalGazana.toFixed(2)), '', report.totals.amount]);
+      rows.push(['', '', '', '', 'TOTAL', parseFloat(totalGazana.toFixed(2)), '', filteredReport.totals.amount]);
     }
 
     const sheetRows: (string | number)[][] = [
@@ -193,6 +292,7 @@ export default function DateWiseSalesReportView({
       ['To Date', toDate],
       ['Party', customers.find((c) => c.id === selectedCustomerId)?.name || 'All'],
       ['Quality', qualities.find((q) => q.id === selectedQualityId)?.name || 'All'],
+      ['Process', processType || 'All (Dyeing & Redyeing)'],
       ['Unit', unitView === 'both' ? 'Both (Gaz & Meters)' : unitView === 'meters' ? 'Meters Only' : 'Gazana Only'],
       [],
       headers,
@@ -249,6 +349,22 @@ export default function DateWiseSalesReportView({
             <span className="px-2.5 py-1 rounded-full bg-purple-100 text-xs font-bold text-purple-800 border border-purple-200">
               Quality: {selectedQualityName}
             </span>
+            <div className="flex rounded-lg border border-gray-200 overflow-hidden bg-white shadow-sm ml-1">
+              {(['Dyeing', 'Redyeing', ''] as const).map((type) => (
+                <button
+                  key={type || 'all'}
+                  type="button"
+                  onClick={() => handleProcessChange(type)}
+                  className={`px-3 py-1.5 text-xs font-bold transition-all ${
+                    activeProcessBtn === type
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {type || 'All'}
+                </button>
+              ))}
+            </div>
             {!selectedQualityId && (
               <div className="flex items-center gap-2 ml-2">
                 <div className="flex rounded-lg border border-gray-200 overflow-hidden">
@@ -307,42 +423,42 @@ export default function DateWiseSalesReportView({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-          <button onClick={handlePrint} disabled={!report || !organization} className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-500/20 font-black text-sm disabled:opacity-50">
+          <button onClick={handlePrint} disabled={!filteredReport || !organization} className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-500/20 font-black text-sm disabled:opacity-50">
             <Printer size={20} /> Print
           </button>
-          <button onClick={handleExcel} disabled={!report} className="flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-500/20 font-black text-sm disabled:opacity-50">
+          <button onClick={handleExcel} disabled={!filteredReport} className="flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-500/20 font-black text-sm disabled:opacity-50">
             <Download size={20} /> Excel
           </button>
-          {organization && report && (
-            <PDFDownloadLink
-              document={<PDFDateWiseSales report={report} org={organization} unit={unitView} />}
-              fileName={`Date-Wise-Sales_${fromDate}_${toDate}.pdf`}
-              className="flex items-center gap-2 px-6 py-3 bg-rose-600 text-white rounded-xl hover:bg-rose-700 transition-colors shadow-lg shadow-rose-500/20 font-black text-sm no-underline"
+          {organization && filteredReport && (
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={pdfGenerating}
+              className="flex items-center gap-2 px-6 py-3 bg-rose-600 text-white rounded-xl hover:bg-rose-700 transition-colors shadow-lg shadow-rose-500/20 font-black text-sm disabled:opacity-50"
             >
-              {({ loading: pdfLoading }) => (
-                <><Download size={20} />{pdfLoading ? 'Generating...' : 'PDF'}</>
-              )}
-            </PDFDownloadLink>
+              {pdfGenerating ? <Loader2 className="animate-spin" size={20} /> : <Download size={20} />}
+              {pdfGenerating ? 'Generating...' : 'PDF'}
+            </button>
           )}
           </div>
         </div>
       </div>
 
       <div className="relative flex-1 p-5 overflow-x-auto space-y-4">
-        {loading && (
+        {(loading || isPending) && (
           <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-10 flex items-center justify-center">
             <Loader2 className="animate-spin text-indigo-600" size={32} />
           </div>
         )}
 
-        {!loading && report && report.data.length === 0 && (
+        {!loading && filteredReport && filteredReport.data.length === 0 && (
           <div className="text-center py-16 text-gray-400 font-semibold">No sales records for the selected period.</div>
         )}
 
-        {report && report.data.length > 0 && (
+        {filteredReport && filteredReport.data.length > 0 && (
           <>
             {/* Quality Wise Summary */}
-            {showQualitySummary && (report.qualitySummary?.length ?? 0) > 0 && !selectedQualityId && (
+            {showQualitySummary && (filteredReport.qualitySummary?.length ?? 0) > 0 && !selectedQualityId && (
               <div className="max-w-6xl mx-auto border border-purple-200 rounded-lg overflow-hidden bg-white shadow-sm print:hidden">
                 <div className="bg-purple-100 px-4 py-2 border-b border-purple-200">
                   <p className="text-xs font-black uppercase tracking-wider text-purple-900">Quality Wise Summary</p>
@@ -366,7 +482,7 @@ export default function DateWiseSalesReportView({
                     </tr>
                   </thead>
                   <tbody>
-                    {report.qualitySummary!.map((q, idx) => {
+                    {filteredReport.qualitySummary!.map((q, idx) => {
                       const rowGazana = q.gazana ?? q.quantity ?? 0;
                       const rowMeters = q.meters ?? (rowGazana * 0.9144);
                       const singleQty = unitView === 'meters' ? rowMeters : rowGazana;
@@ -492,7 +608,7 @@ export default function DateWiseSalesReportView({
                           <td className="border border-purple-200 px-3 py-2 text-right tabular-nums text-black font-black">{formatCurrency(group.amount)}</td>
                         </tr>,
                       ])
-                    : report.data.map((row, idx) => {
+                    : filteredReport.data.map((row, idx) => {
                         const rowGazana = row.gazana ?? row.quantity ?? 0;
                         const rowMeters = row.meters ?? (rowGazana * 0.9144);
                         const singleQty = unitView === 'meters' ? rowMeters : rowGazana;
@@ -519,8 +635,8 @@ export default function DateWiseSalesReportView({
                       })
                   )}
                   {(() => {
-                    const totGazana = report.totals.gazana ?? report.totals.quantity ?? 0;
-                    const totMeters = report.totals.meters ?? (totGazana * 0.9144);
+                    const totGazana = filteredReport.totals.gazana ?? filteredReport.totals.quantity ?? 0;
+                    const totMeters = filteredReport.totals.meters ?? (totGazana * 0.9144);
                     const singleTot = unitView === 'meters' ? totMeters : totGazana;
 
                     return (
@@ -535,7 +651,7 @@ export default function DateWiseSalesReportView({
                           <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatNumber(singleTot, 2)}</td>
                         )}
                         <td className="border border-gray-400 px-3 py-2.5"></td>
-                        <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatCurrency(report.totals.amount)}</td>
+                        <td className="border border-gray-400 px-3 py-2.5 text-right tabular-nums text-black">{formatCurrency(filteredReport.totals.amount)}</td>
                       </tr>
                     );
                   })()}

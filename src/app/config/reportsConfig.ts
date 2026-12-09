@@ -7,6 +7,8 @@ import {
   List,
   Package,
   ShoppingCart,
+  Scissors,
+  Box,
   Truck,
   CheckSquare,
   LucideIcon,
@@ -23,7 +25,9 @@ export type ReportTabId =
   | 'completedlots'
   | 'incompletelots'
   | 'partylotdelivery'
-  | 'datesales';
+  | 'datesales'
+  | 'kinarcut'
+  | 'packing';
 
 export interface ReportTab {
   id: ReportTabId;
@@ -55,6 +59,8 @@ export const REPORT_CATEGORIES: ReportCategory[] = [
     label: 'Sales',
     tabs: [
       { id: 'datesales', label: 'Date Wise Sales', icon: ShoppingCart, description: 'Daily sales by bill & challan' },
+      { id: 'kinarcut', label: 'Kinar Cut', icon: Scissors, description: 'Invoice-wise kinar cut qty & amount' },
+      { id: 'packing', label: 'Packing', icon: Box, description: 'Invoice-wise packing qty & amount' },
     ],
   },
   {
@@ -83,6 +89,8 @@ export const SELF_CONTAINED_TABS: ReportTabId[] = [
   'incompletelots',
   'partylotdelivery',
   'datesales',
+  'kinarcut',
+  'packing',
 ];
 
 export const ALL_REPORT_TABS = REPORT_CATEGORIES.flatMap((c) => c.tabs);

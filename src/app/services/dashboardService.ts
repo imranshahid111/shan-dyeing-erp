@@ -190,6 +190,7 @@ export interface DateWiseSalesEntry {
   challanNo: string;
   partyName: string;
   qualityName: string;
+  processType?: string;
   gazana?: number;
   meters?: number;
   quantity: number;
@@ -217,6 +218,28 @@ export interface DateWiseSalesReport {
     amount: number;
     billCount: number;
   }[];
+}
+
+export interface KinarCutPackingEntry {
+  date: string;
+  invoiceNo: string;
+  challanNo: string;
+  partyName: string;
+  qty: number;
+  price: number;
+  total: number;
+}
+
+export interface KinarCutPackingReport {
+  type: 'kinar_cut' | 'packing';
+  fromDate: string | null;
+  toDate: string | null;
+  data: KinarCutPackingEntry[];
+  totals: {
+    totalQty: number;
+    totalAmount: number;
+    count: number;
+  };
 }
 
 export const dashboardService = {
@@ -257,6 +280,7 @@ export const dashboardService = {
     customerId?: number;
     qualityId?: number;
     lotNo?: string;
+    processType?: string;
     search?: string;
     sortBy?: string;
     sortOrder?: string;
@@ -282,7 +306,16 @@ export const dashboardService = {
     toDate?: string;
     customerId?: number;
     qualityId?: number;
+    processType?: string;
   }) => {
     return apiClient.get<unknown, DateWiseSalesReport>('/reports/date-wise-sales', { params });
+  },
+  getKinarCutPackingReport: (params: {
+    type: 'kinar_cut' | 'packing';
+    fromDate?: string;
+    toDate?: string;
+    customerId?: number;
+  }) => {
+    return apiClient.get<unknown, KinarCutPackingReport>('/reports/kinar-cut-packing', { params });
   },
 };

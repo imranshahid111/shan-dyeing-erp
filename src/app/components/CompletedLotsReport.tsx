@@ -30,6 +30,7 @@ export default function CompletedLotsReportView({ fromDate, toDate, reportType =
   const [qualities, setQualities] = useState<QualityItem[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | ''>('');
   const [selectedQualityId, setSelectedQualityId] = useState<number | ''>('');
+  const [processType, setProcessType] = useState<'' | 'Dyeing' | 'Redyeing'>('');
   const [lotNoFilter, setLotNoFilter] = useState('');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortField>(reportType === 'incomplete' ? 'party' : 'date');
@@ -54,6 +55,7 @@ export default function CompletedLotsReportView({ fromDate, toDate, reportType =
           customerId: selectedCustomerId || undefined,
           qualityId: selectedQualityId || undefined,
           lotNo: lotNoFilter || undefined,
+          processType: processType || undefined,
           search: search || undefined,
           sortBy,
           sortOrder,
@@ -113,7 +115,7 @@ export default function CompletedLotsReportView({ fromDate, toDate, reportType =
       }
     };
     fetchReport();
-  }, [fromDate, toDate, selectedCustomerId, selectedQualityId, lotNoFilter, search, sortBy, sortOrder, reportType]);
+  }, [fromDate, toDate, selectedCustomerId, selectedQualityId, processType, lotNoFilter, search, sortBy, sortOrder, reportType]);
 
   const totals = useMemo(() => {
     if (!report?.lots?.length) return null;
@@ -207,6 +209,20 @@ export default function CompletedLotsReportView({ fromDate, toDate, reportType =
               {qualities.map((q) => (
                 <option key={q.id} value={q.id}>{q.name}</option>
               ))}
+            </select>
+          </div>
+          <div className="min-w-[140px] relative flex-1">
+            <label className="absolute -top-2 left-3 bg-white px-1 text-[10px] font-black text-blue-600 uppercase tracking-wider">
+              Process
+            </label>
+            <select
+              className="w-full px-4 py-3 rounded-xl border border-gray-200 font-bold text-gray-700 text-sm bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              value={processType}
+              onChange={(e) => setProcessType(e.target.value as '' | 'Dyeing' | 'Redyeing')}
+            >
+              <option value="">All (Dyeing & Redyeing)</option>
+              <option value="Dyeing">Dyeing</option>
+              <option value="Redyeing">Redyeing</option>
             </select>
           </div>
           <div className="min-w-[140px] relative flex-1">

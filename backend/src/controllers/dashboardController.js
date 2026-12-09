@@ -474,12 +474,17 @@ exports.getCompletedLotsReport = async (req, res, next) => {
       customerId,
       qualityId,
       lotNo,
+      processType,
       search,
       sortBy = "date",
       sortOrder = "asc",
     } = req.query;
 
     const lotWhere = {};
+
+    if (processType) {
+      lotWhere.process_type = processType;
+    }
 
     if (partyName) {
       lotWhere.party_name = { [Op.like]: `%${partyName}%` };
@@ -1134,7 +1139,7 @@ exports.getInvoicesReport = async (req, res, next) => {
 
 exports.getDateWiseSalesReport = async (req, res, next) => {
   try {
-    const { fromDate, toDate, customerId, qualityId } = req.query;
+    const { fromDate, toDate, customerId, qualityId, processType } = req.query;
 
     const where = { status: { [Op.in]: ["billed", "paid"] } };
     if (fromDate && toDate) {
@@ -1149,13 +1154,20 @@ exports.getDateWiseSalesReport = async (req, res, next) => {
     }
 
     const parsedQualityId = qualityId ? Number(qualityId) : null;
+    const grayLotWhere = {};
+    if (parsedQualityId) {
+      grayLotWhere.quality_id = parsedQualityId;
+    }
+    if (processType) {
+      grayLotWhere.process_type = processType;
+    }
     const grayLotInclude = {
       model: GrayLot,
-      attributes: ["lot_no", "quality_id", "party_name"],
+      attributes: ["lot_no", "quality_id", "party_name", "process_type"],
       include: [{ model: Quality, attributes: ["id", "name"] }],
     };
-    if (parsedQualityId) {
-      grayLotInclude.where = { quality_id: parsedQualityId };
+    if (Object.keys(grayLotWhere).length > 0) {
+      grayLotInclude.where = grayLotWhere;
       grayLotInclude.required = true;
     }
 
@@ -1181,6 +1193,7 @@ exports.getDateWiseSalesReport = async (req, res, next) => {
         challanNo: o.order_no,
         partyName: custName,
         qualityName: quality.name || "N/A",
+        processType: lot.process_type || "Dyeing",
         gazana,
         meters,
         quantity: gazana,
@@ -1249,6 +1262,93 @@ exports.getDateWiseSalesReport = async (req, res, next) => {
       data,
       totals,
       qualitySummary,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.getKinarCutPackingReport = async (req, res, next) => {
+  try {
+    const { type = "kinar_cut", fromDate, toDate, customerId } = req.query;
+    const isPacking = type === "packing";
+
+    const where = {
+      status: { [Op.in]: ["billed", "paid"] },
+    };
+    if (isPacking) {
+      where.packing_amount = { [Op.gt]: 0 };
+    } else {
+      where.kinar_cut_amount = { [Op.gt]: 0 };
+    }
+
+    if (fromDate && toDate) {
+      where.order_date = { [Op.between]: [fromDate, toDate] };
+    } else if (fromDate) {
+      where.order_date = { [Op.gte]: fromDate };
+    } else if (toDate) {
+      where.order_date = { [Op.lte]: toDate };
+    }
+
+    if (customerId) {
+      where.customer_id = Number(customerId);
+    }
+
+    const orders = await DeliveryOrder.findAll({
+      where,
+      include: [
+        { model: Customer, attributes: ["id", "name"] },
+        { model: GrayLot, attributes: ["lot_no", "party_name"] },
+      ],
+      order: [["order_date", "ASC"], ["id", "ASC"]],
+    });
+
+    const data = orders.map((o) => {
+      const customer = o.customer || o.Customer || {};
+      const lot = o.gray_lot || o.GrayLot || {};
+      const partyName = customer.name || lot.party_name || "N/A";
+
+      const readyGaz = Number(o.total_ready_gazana || 0);
+      const readyMeter = readyGaz * 0.9144;
+      const effectiveQty = o.rate_unit !== "yard" ? readyMeter : readyGaz;
+
+      const total = isPacking
+        ? Number(o.packing_amount || 0)
+        : Number(o.kinar_cut_amount || 0);
+      const rawQty = isPacking
+        ? Number(o.packing_qty || 0)
+        : Number(o.kinar_cut_qty || 0);
+      const qty = parseFloat((rawQty > 0 ? rawQty : effectiveQty).toFixed(2));
+      const price = qty > 0 ? parseFloat((total / qty).toFixed(2)) : 0;
+
+      return {
+        date: o.order_date,
+        invoiceNo: o.invoice_no || o.order_no,
+        challanNo: o.order_no,
+        partyName,
+        qty,
+        price,
+        total: parseFloat(total.toFixed(2)),
+      };
+    });
+
+    const totals = data.reduce(
+      (acc, row) => {
+        acc.totalQty += row.qty;
+        acc.totalAmount += row.total;
+        return acc;
+      },
+      { totalQty: 0, totalAmount: 0, count: data.length }
+    );
+    totals.totalQty = parseFloat(totals.totalQty.toFixed(2));
+    totals.totalAmount = parseFloat(totals.totalAmount.toFixed(2));
+
+    return res.json({
+      type: isPacking ? "packing" : "kinar_cut",
+      fromDate: fromDate || null,
+      toDate: toDate || null,
+      data,
+      totals,
     });
   } catch (error) {
     return next(error);

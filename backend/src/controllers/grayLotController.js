@@ -36,16 +36,19 @@ exports.getGrayLots = async (req, res, next) => {
     const page = Math.max(Number(req.query.page || 1), 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize || 20), 1), 100);
     const search = String(req.query.search || "").trim();
+    const processType = String(req.query.processType || "").trim();
 
-    const where = search
-      ? {
-          [Op.or]: [
-            { lot_no: { [Op.like]: `%${search}%` } },
-            { party_name: { [Op.like]: `%${search}%` } },
-            { bill_no: { [Op.like]: `%${search}%` } },
-          ],
-        }
-      : undefined;
+    const where = {};
+    if (search) {
+      where[Op.or] = [
+        { lot_no: { [Op.like]: `%${search}%` } },
+        { party_name: { [Op.like]: `%${search}%` } },
+        { bill_no: { [Op.like]: `%${search}%` } },
+      ];
+    }
+    if (processType) {
+      where.process_type = processType;
+    }
 
     const { count, rows } = await GrayLot.findAndCountAll({
       where,
