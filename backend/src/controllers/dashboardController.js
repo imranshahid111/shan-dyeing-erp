@@ -230,9 +230,16 @@ function countBundleQuantity(order) {
   return count;
 }
 
+function compareLotNo(a, b) {
+  return String(a || "").localeCompare(String(b || ""), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
 exports.getSubLedgerReport = async (req, res, next) => {
   try {
-    const { customerId, fromDate, toDate } = req.query;
+    const { customerId, fromDate, toDate, sortBy = "lotNo" } = req.query;
     if (!customerId) return res.status(400).json({ message: "Customer ID is required" });
     if (!fromDate || !toDate) return res.status(400).json({ message: "From Date and To Date are required" });
 
@@ -372,6 +379,16 @@ exports.getSubLedgerReport = async (req, res, next) => {
     });
 
     periodEntries.sort((a, b) => {
+      if (sortBy === "lotNo") {
+        const aHasLot = a.lotNo && a.lotNo !== "—";
+        const bHasLot = b.lotNo && b.lotNo !== "—";
+        if (aHasLot && !bHasLot) return -1;
+        if (!aHasLot && bHasLot) return 1;
+        if (aHasLot && bHasLot) {
+          const lotCmp = compareLotNo(a.lotNo, b.lotNo);
+          if (lotCmp !== 0) return lotCmp;
+        }
+      }
       const dateDiff = new Date(a.date).getTime() - new Date(b.date).getTime();
       if (dateDiff !== 0) return dateDiff;
       return a.sortOrder - b.sortOrder;
@@ -476,7 +493,7 @@ exports.getCompletedLotsReport = async (req, res, next) => {
       lotNo,
       processType,
       search,
-      sortBy = "date",
+      sortBy = "lotNo",
       sortOrder = "asc",
     } = req.query;
 
@@ -624,12 +641,15 @@ exports.getCompletedLotsReport = async (req, res, next) => {
       party: "partyName",
       partyName: "partyName",
     };
-    const field = sortFieldMap[sortBy] || "date";
+    const field = sortFieldMap[sortBy] || "lotNo";
     const dir = sortOrder === "desc" ? -1 : 1;
 
     completedLots.sort((a, b) => {
       if (field === "date") {
         return (new Date(a.date).getTime() - new Date(b.date).getTime()) * dir;
+      }
+      if (field === "lotNo") {
+        return compareLotNo(a.lotNo, b.lotNo) * dir;
       }
       if (field === "totalMeters") {
         return (a.totalMeters - b.totalMeters) * dir;
@@ -637,7 +657,7 @@ exports.getCompletedLotsReport = async (req, res, next) => {
       if (field === "partyName") {
         const cmp = String(a.partyName || "").localeCompare(String(b.partyName || "")) * dir;
         if (cmp !== 0) return cmp;
-        return (new Date(a.date).getTime() - new Date(b.date).getTime()) * dir;
+        return compareLotNo(a.lotNo, b.lotNo) * dir;
       }
       return String(a[field]).localeCompare(String(b[field])) * dir;
     });
@@ -850,6 +870,8 @@ exports.getPartyWiseLotDeliveryReport = async (req, res, next) => {
       if (cmp !== 0) return cmp * dir;
       cmp = String(a.partyName).localeCompare(String(b.partyName));
       if (cmp !== 0) return cmp;
+      const lotCmp = compareLotNo(a.lotNo, b.lotNo);
+      if (lotCmp !== 0) return lotCmp;
       return new Date(a.deliveryDate).getTime() - new Date(b.deliveryDate).getTime();
     });
 
@@ -1324,7 +1346,9 @@ exports.getKinarCutPackingReport = async (req, res, next) => {
       return {
         date: o.order_date,
         invoiceNo: o.invoice_no || o.order_no,
+        doNo: o.order_no || "—",
         challanNo: o.order_no,
+        lotNo: lot.lot_no || "—",
         partyName,
         qty,
         price,

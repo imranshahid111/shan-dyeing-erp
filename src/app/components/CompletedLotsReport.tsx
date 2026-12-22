@@ -33,7 +33,7 @@ export default function CompletedLotsReportView({ fromDate, toDate, reportType =
   const [processType, setProcessType] = useState<'' | 'Dyeing' | 'Redyeing'>('');
   const [lotNoFilter, setLotNoFilter] = useState('');
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<SortField>(reportType === 'incomplete' ? 'party' : 'date');
+  const [sortBy, setSortBy] = useState<SortField>('lotNo');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [report, setReport] = useState<CompletedLotsReport | null>(null);
   const [organization, setOrganization] = useState<Organization | null>(null);

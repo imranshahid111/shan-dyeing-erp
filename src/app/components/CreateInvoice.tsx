@@ -63,7 +63,7 @@ export default function CreateInvoice() {
           // Pre-populate pricing fields
           const existingRate = Number(editInvoice.rate || 0);
           setRate(existingRate);
-          setRateInput(existingRate > 0 ? String(existingRate) : '');
+          setRateInput(editInvoice.rate !== null && editInvoice.rate !== undefined ? String(existingRate) : '');
           const existingRateUnit = (editInvoice.rate_unit as 'meter' | 'yard') || 'meter';
           setRateUnit(existingRateUnit);
 
@@ -719,7 +719,7 @@ export default function CreateInvoice() {
                   setIsSubmitting(false);
                 }
               }}
-              disabled={isSubmitting || rate <= 0}
+              disabled={isSubmitting || rate < 0 || rateInput.trim() === ''}
               className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-colors disabled:opacity-50 ${
                 isEditMode
                   ? 'bg-amber-500 hover:bg-amber-600'

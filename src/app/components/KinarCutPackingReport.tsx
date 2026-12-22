@@ -86,12 +86,14 @@ export default function KinarCutPackingReportView({
 
   const handleExcel = () => {
     if (!report) return;
-    const headers = ['Sr No', 'Date', 'Party Name', 'Invoice No', 'Qty', 'Price', 'Total'];
+    const headers = ['Sr No', 'Date', 'Party Name', 'Invoice No', 'DO No', 'Lot No', 'Qty', 'Price', 'Total'];
     const rows: (string | number)[][] = report.data.map((r, idx) => [
       idx + 1,
       formatReportDate(r.date),
       r.partyName,
       r.invoiceNo,
+      r.doNo || r.challanNo || '—',
+      r.lotNo || '—',
       r.qty,
       r.price,
       r.total,
@@ -100,6 +102,8 @@ export default function KinarCutPackingReportView({
       '',
       'TOTAL',
       `${report.data.length} Invoices`,
+      '',
+      '',
       '',
       report.totals.totalQty,
       '',
@@ -237,6 +241,12 @@ export default function KinarCutPackingReportView({
                     <th className="border border-gray-400 px-3 py-2 text-left text-sm font-black uppercase text-black">
                       Invoice No
                     </th>
+                    <th className="border border-gray-400 px-3 py-2 text-left text-sm font-black uppercase text-black">
+                      DO No
+                    </th>
+                    <th className="border border-gray-400 px-3 py-2 text-left text-sm font-black uppercase text-black">
+                      Lot No
+                    </th>
                     <th className="border border-gray-400 px-3 py-2 text-right text-sm font-black uppercase text-black">
                       Qty
                     </th>
@@ -266,6 +276,12 @@ export default function KinarCutPackingReportView({
                       <td className="border border-gray-300 px-3 py-2 font-mono font-bold text-black">
                         {row.invoiceNo}
                       </td>
+                      <td className="border border-gray-300 px-3 py-2 font-mono font-semibold text-black">
+                        {row.doNo || row.challanNo || '—'}
+                      </td>
+                      <td className="border border-gray-300 px-3 py-2 font-mono font-bold text-indigo-700">
+                        {row.lotNo || '—'}
+                      </td>
                       <td className="border border-gray-300 px-3 py-2 text-right tabular-nums font-bold text-black">
                         {formatNumber(row.qty, 2)}
                       </td>
@@ -281,7 +297,7 @@ export default function KinarCutPackingReportView({
                 <tfoot>
                   <tr className="bg-slate-300 font-black text-black">
                     <td
-                      colSpan={4}
+                      colSpan={6}
                       className="border border-gray-400 px-3 py-2.5 text-right uppercase text-sm tracking-wider text-black"
                     >
                       Total ({report.data.length} Invoices)

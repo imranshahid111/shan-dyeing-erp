@@ -84,13 +84,15 @@ const styles = StyleSheet.create({
 });
 
 const COL = {
-  sr: '7%',
-  date: '13%',
-  party: '28%',
-  invoice: '16%',
-  qty: '13%',
-  price: '10%',
-  total: '13%',
+  sr: '5%',
+  date: '11%',
+  party: '22%',
+  invoice: '12%',
+  doNo: '11%',
+  lotNo: '11%',
+  qty: '10%',
+  price: '7%',
+  total: '11%',
 };
 
 const Cell = ({
@@ -161,6 +163,8 @@ export const PDFKinarCutPacking = ({
             <Cell width={COL.date} bold>Date</Cell>
             <Cell width={COL.party} variant="left" bold>Party Name</Cell>
             <Cell width={COL.invoice} bold>Invoice No</Cell>
+            <Cell width={COL.doNo} bold>DO No</Cell>
+            <Cell width={COL.lotNo} bold>Lot No</Cell>
             <Cell width={COL.qty} variant="right" bold>Qty</Cell>
             <Cell width={COL.price} variant="right" bold>Price</Cell>
             <Cell width={COL.total} variant="right" last bold>Total</Cell>
@@ -176,6 +180,8 @@ export const PDFKinarCutPacking = ({
               <Cell width={COL.date}>{formatReportDate(row.date)}</Cell>
               <Cell width={COL.party} variant="left">{row.partyName}</Cell>
               <Cell width={COL.invoice}>{String(row.invoiceNo)}</Cell>
+              <Cell width={COL.doNo}>{String(row.doNo || row.challanNo || '—')}</Cell>
+              <Cell width={COL.lotNo}>{String(row.lotNo || '—')}</Cell>
               <Cell width={COL.qty} variant="right">{formatNumber(row.qty, 2)}</Cell>
               <Cell width={COL.price} variant="right">{formatNumber(row.price, 2)}</Cell>
               <Cell width={COL.total} variant="right" last>{formatCurrency(row.total)}</Cell>
@@ -187,6 +193,8 @@ export const PDFKinarCutPacking = ({
             <Cell width={COL.date} bold>TOTAL</Cell>
             <Cell width={COL.party} variant="left" bold>{`${report.data.length} Invoices`}</Cell>
             <Cell width={COL.invoice} bold></Cell>
+            <Cell width={COL.doNo} bold></Cell>
+            <Cell width={COL.lotNo} bold></Cell>
             <Cell width={COL.qty} variant="right" bold>
               {formatNumber(report.totals.totalQty, 2)}
             </Cell>

@@ -223,7 +223,9 @@ export interface DateWiseSalesReport {
 export interface KinarCutPackingEntry {
   date: string;
   invoiceNo: string;
+  doNo?: string;
   challanNo: string;
+  lotNo?: string;
   partyName: string;
   qty: number;
   price: number;
@@ -270,7 +272,7 @@ export const dashboardService = {
   getInvoicesReport: (params?: { fromDate?: string; toDate?: string }) => {
     return apiClient.get<unknown, InvoiceReportEntry[]>('/reports/invoices', { params });
   },
-  getSubLedger: (params: { customerId: number; fromDate: string; toDate: string }) => {
+  getSubLedger: (params: { customerId: number; fromDate: string; toDate: string; sortBy?: 'lotNo' | 'date' }) => {
     return apiClient.get<unknown, SubLedgerReport>('/reports/sub-ledger', { params });
   },
   getCompletedLots: (params?: {
