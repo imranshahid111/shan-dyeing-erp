@@ -239,7 +239,7 @@ function compareLotNo(a, b) {
 
 exports.getSubLedgerReport = async (req, res, next) => {
   try {
-    const { customerId, fromDate, toDate, sortBy = "lotNo" } = req.query;
+    const { customerId, fromDate, toDate, sortBy = "date" } = req.query;
     if (!customerId) return res.status(400).json({ message: "Customer ID is required" });
     if (!fromDate || !toDate) return res.status(400).json({ message: "From Date and To Date are required" });
 

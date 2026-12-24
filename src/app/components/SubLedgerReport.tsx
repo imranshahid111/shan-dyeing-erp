@@ -29,7 +29,7 @@ export default function SubLedgerReportView({ fromDate, toDate }: SubLedgerRepor
   const [report, setReport] = useState<SubLedgerReport | null>(null);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(false);
-  const [sortBy, setSortBy] = useState<'lotNo' | 'date'>('lotNo');
+  const [sortBy, setSortBy] = useState<'lotNo' | 'date'>('date');
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -186,21 +186,21 @@ export default function SubLedgerReportView({ fromDate, toDate }: SubLedgerRepor
           <div className="flex rounded-xl border border-gray-200 overflow-hidden bg-gray-50 p-1">
             <button
               type="button"
-              onClick={() => setSortBy('lotNo')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                sortBy === 'lotNo' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              Sort: Lot No
-            </button>
-            <button
-              type="button"
               onClick={() => setSortBy('date')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 sortBy === 'date' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
               }`}
             >
               Sort: Date
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortBy('lotNo')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                sortBy === 'lotNo' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Sort: Lot No
             </button>
           </div>
           <button
